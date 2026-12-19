@@ -1,4 +1,4 @@
-# infinity shell (7) — Native Permissions & Store Guide
+# infinity shell (8) — Native Permissions & Store Guide
 
 ## Android (`AndroidManifest.xml`)
 ```xml
