@@ -213,11 +213,11 @@
       var k = String(key);
       return Object.prototype.hasOwnProperty.call(envVars, k) ? envVars[k] : fallback;
     },
-    permissions: {"clipboard":true,"notifications":false,"exactAlarm":false,"alarmDeclaration":false,"storageSaf":true,"secureKeys":false,"vibrate":false,"biometric":true,"calendar":false,"phone":false,"contacts":false,"sms":false,"callLog":false,"foregroundService":false,"bgLocation":false,"geofences":false,"bootAutoStart":false,"bgFetch":false,"batteryOpt":false,"geo":true,"media":true,"fullscreen":true,"wakeLock":true},
+    permissions: {"clipboard":true,"geo":true,"media":true,"fullscreen":true,"wakeLock":true,"storageSaf":true,"biometric":true,"foregroundService":true},
     native: {
       requestPermission: async function(permKey) {
         try {
-          var allowed = Boolean(({"clipboard":true,"notifications":false,"exactAlarm":false,"alarmDeclaration":false,"storageSaf":true,"secureKeys":false,"vibrate":false,"biometric":true,"calendar":false,"phone":false,"contacts":false,"sms":false,"callLog":false,"foregroundService":false,"bgLocation":false,"geofences":false,"bootAutoStart":false,"bgFetch":false,"batteryOpt":false,"geo":true,"media":true,"fullscreen":true,"wakeLock":true})[permKey]);
+          var allowed = Boolean(({"clipboard":true,"geo":true,"media":true,"fullscreen":true,"wakeLock":true,"storageSaf":true,"biometric":true,"foregroundService":true})[permKey]);
           if (!allowed) {
             return { granted: false, fallback: true, reason: 'Permission "' + permKey + '" not enabled in App Settings — running safe fallback.' };
           }
