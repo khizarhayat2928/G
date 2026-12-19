@@ -1,5 +1,5 @@
 {
-  "packageId": "com.infinityshell.infinityshell8",
+  "packageId": "com.infinityshell.infinityshell",
   "exactAlarmDeclaration": "Not declared",
   "restrictedPermissionsEnabled": [],
   "notes": "Restricted permissions (READ_SMS, SEND_SMS, READ_CALL_LOG, ACCESS_BACKGROUND_LOCATION) require Google Play Console Permissions Declaration approval and a prominent in-app disclosure."
