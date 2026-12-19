@@ -531,6 +531,65 @@ jobs:
           }
           console.log('Installed InfinityClipboardPlugin into ' + pluginDir);
           EOF
+      - name: Install native Android share bridge (optional)
+        run: |
+          if [ ! -f "native/InfinitySharePlugin.java" ]; then echo 'Skipping optional share plugin (file not uploaded)'; exit 0; fi
+          node << 'EOF'
+          const fs = require('fs');
+          const path = require('path');
+          const javaRoot = 'android/app/src/main/java';
+          function findMain(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) { const found = findMain(full); if (found) return found; }
+              else if (entry.name === 'MainActivity.java') return full;
+            }
+            return null;
+          }
+          const main = findMain(javaRoot);
+          if (!main) throw new Error('Capacitor MainActivity.java was not found');
+          const source = fs.readFileSync(main, 'utf8');
+          const packageMatch = source.match(/^\s*package\s+([\w.]+)\s*;/m);
+          if (!packageMatch) throw new Error('Could not determine MainActivity package');
+          const packageName = packageMatch[1];
+          const pluginDir = path.dirname(main);
+          let plugin = fs.readFileSync('native/InfinitySharePlugin.java', 'utf8');
+          plugin = plugin.replace('__CAPACITOR_PACKAGE__', packageName);
+          fs.writeFileSync(path.join(pluginDir, 'InfinitySharePlugin.java'), plugin, 'utf8');
+
+          let updated = source;
+          if (!updated.includes('import android.os.Bundle;')) {
+            updated = updated.replace(/^(package [^;]+;\s*)/m, '$1\nimport android.os.Bundle;\n');
+          }
+          if (!updated.includes('registerPlugin(InfinitySharePlugin.class)')) {
+            if (/void\s+onCreate\s*\(\s*Bundle\s+savedInstanceState\s*\)\s*\{/.test(updated)) {
+              updated = updated.replace(/(void\s+onCreate\s*\(\s*Bundle\s+savedInstanceState\s*\)\s*\{)/,
+                '$1\n    registerPlugin(InfinitySharePlugin.class);');
+            } else {
+              updated = updated.replace(/\}\s*$/, '\n  @Override\n  public void onCreate(Bundle savedInstanceState) {\n    registerPlugin(InfinitySharePlugin.class);\n    super.onCreate(savedInstanceState);\n  }\n}\n');
+            }
+            fs.writeFileSync(main, updated, 'utf8');
+          }
+
+          if (fs.existsSync('native/infinity-share-bridge.js')) {
+            const assets = 'android/app/src/main/assets/public';
+            const htmlPath = path.join(assets, 'index.html');
+            if (fs.existsSync(htmlPath)) {
+              fs.copyFileSync('native/infinity-share-bridge.js', path.join(assets, 'infinity-share-bridge.js'));
+              let html = fs.readFileSync(htmlPath, 'utf8');
+              const tag = '<script src="infinity-share-bridge.js"></script>';
+              if (!html.includes('infinity-share-bridge.js')) {
+                if (/<\/head>/i.test(html)) {
+                  html = html.replace(/<\/head>/i, tag + '\n</head>');
+                } else {
+                  html = tag + '\n' + html;
+                }
+                fs.writeFileSync(htmlPath, html, 'utf8');
+              }
+            }
+          }
+          console.log('Installed InfinitySharePlugin into ' + pluginDir);
+          EOF
       - name: Build APK & Optional AAB (Debug or Signed Release)
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
