@@ -1,8 +1,8 @@
 {
   "appId": "com.infinityshell.infinityshell",
   "appName": "Infinity Shell",
-  "versionName": "5.0.0",
-  "versionCode": 10,
+  "versionName": "6.0.0",
+  "versionCode": 12,
   "orientation": "unspecified",
   "fullscreen": true,
   "hasCustomIcon": true,
