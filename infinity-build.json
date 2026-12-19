@@ -1,0 +1,39 @@
+{
+  "appId": "com.infinityshell.infinityshell4",
+  "appName": "infinity shell (4)",
+  "versionName": "1.0.0",
+  "versionCode": 1,
+  "orientation": "unspecified",
+  "fullscreen": true,
+  "hasCustomIcon": false,
+  "buildType": "debug",
+  "buildAab": false,
+  "deepLinkScheme": "",
+  "deepLinkHost": "",
+  "gradleCache": true,
+  "check16kb": true,
+  "appPermissions": {
+    "clipboard": false,
+    "geo": true,
+    "media": true,
+    "fullscreen": false,
+    "wakeLock": false,
+    "storageSaf": true,
+    "secureKeys": true,
+    "biometric": true
+  },
+  "androidPermissions": [
+    "android.permission.INTERNET",
+    "android.permission.CAMERA",
+    "android.permission.RECORD_AUDIO",
+    "android.permission.MODIFY_AUDIO_SETTINGS",
+    "android.permission.ACCESS_COARSE_LOCATION",
+    "android.permission.ACCESS_FINE_LOCATION",
+    "android.permission.READ_MEDIA_IMAGES",
+    "android.permission.READ_MEDIA_VIDEO",
+    "android.permission.READ_MEDIA_AUDIO",
+    "android.permission.USE_BIOMETRIC",
+    "android.permission.USE_FINGERPRINT"
+  ],
+  "alarmClockDeclaration": false
+}
