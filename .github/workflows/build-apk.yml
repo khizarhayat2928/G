@@ -94,7 +94,12 @@ jobs:
                 'import android.os.Bundle;',
                 'import android.view.Window;',
                 'import android.view.WindowManager;',
-                'import androidx.core.view.WindowCompat;'
+                'import androidx.core.view.WindowCompat;',
+                'import android.speech.tts.TextToSpeech;',
+                'import android.speech.tts.UtteranceProgressListener;',
+                'import android.webkit.JavascriptInterface;',
+                'import android.webkit.WebView;',
+                'import java.util.Locale;'
               ].filter((imp) => !j.includes(imp));
               if (imports.length > 0) {
                 j = j.replace('public class MainActivity', imports.join('\n') + '\npublic class MainActivity');
@@ -117,13 +122,55 @@ jobs:
                 '        w.setAttributes(lp);',
                 '      }',
                 '    } catch (Exception ignored) {}',
+                '  }',
+                '  private TextToSpeech infinityTts;',
+                '  private void initInfinityNativeTts() {',
+                '    try {',
+                '      infinityTts = new TextToSpeech(this, status -> {',
+                '        if (status == TextToSpeech.SUCCESS && infinityTts != null) {',
+                '          infinityTts.setLanguage(Locale.US);',
+                '          infinityTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {',
+                '            @Override public void onStart(String id) {}',
+                '            @Override public void onDone(String id) { notifyTtsDone(); }',
+                '            @Override public void onError(String id) { notifyTtsDone(); }',
+                '          });',
+                '        }',
+                '      });',
+                '      WebView wv = this.bridge != null ? this.bridge.getWebView() : null;',
+                '      if (wv != null) {',
+                '        wv.getSettings().setMediaPlaybackRequiresUserGesture(false);',
+                '        wv.addJavascriptInterface(new Object() {',
+                '          @JavascriptInterface public void speak(String text, float rate, float pitch) {',
+                '            if (infinityTts == null || text == null) { notifyTtsDone(); return; }',
+                '            infinityTts.setSpeechRate(rate > 0 ? rate : 1.0f);',
+                '            infinityTts.setPitch(pitch > 0 ? pitch : 1.0f);',
+                '            infinityTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "inf_doc_" + System.currentTimeMillis());',
+                '          }',
+                '          @JavascriptInterface public void stop() {',
+                '            if (infinityTts != null) infinityTts.stop();',
+                '          }',
+                '        }, "InfinityTTS");',
+                '      }',
+                '    } catch (Exception ignored) {}',
+                '  }',
+                '  private void notifyTtsDone() {',
+                '    runOnUiThread(() -> {',
+                '      try {',
+                '        WebView wv = this.bridge != null ? this.bridge.getWebView() : null;',
+                '        if (wv != null) wv.evaluateJavascript("if(window.__onInfinityTtsDone)window.__onInfinityTtsDone();", null);',
+                '      } catch (Exception ignored) {}',
+                '    });',
+                '  }',
+                '  @Override public void onDestroy() {',
+                '    try { if (infinityTts != null) { infinityTts.stop(); infinityTts.shutdown(); } } catch (Exception ignored) {}',
+                '    super.onDestroy();',
                 '  }'
               ].join('\n');
               if (/void\s+onCreate\s*\(\s*Bundle\s+savedInstanceState\s*\)\s*\{/.test(j)) {
-                j = j.replace(/(super\.onCreate\(savedInstanceState\);)/, '$1\n    applyInfinityEdgeToEdge();');
+                j = j.replace(/(super\.onCreate\(savedInstanceState\);)/, '$1\n    applyInfinityEdgeToEdge();\n    initInfinityNativeTts();');
                 j = j.replace(/\}\s*$/, '\n' + helper + '\n}\n');
               } else {
-                j = j.replace(/\}\s*$/, '\n  @Override\n  public void onCreate(Bundle savedInstanceState) {\n    super.onCreate(savedInstanceState);\n    applyInfinityEdgeToEdge();\n  }\n' + helper + '\n}\n');
+                j = j.replace(/\}\s*$/, '\n  @Override\n  public void onCreate(Bundle savedInstanceState) {\n    super.onCreate(savedInstanceState);\n    applyInfinityEdgeToEdge();\n    initInfinityNativeTts();\n  }\n' + helper + '\n}\n');
               }
               fs.writeFileSync(mainJava, j, 'utf8');
               console.log('Patched MainActivity.java for runtime edge-to-edge fullscreen');
@@ -246,14 +293,20 @@ jobs:
                   javaSrc = javaSrc.replace('public class MainActivity', requiredImports.join('\n') + '\npublic class MainActivity');
                 }
                 const permArray = runtimePerms.map((p) => '"' + p + '"').join(', ');
-                const method = [
+                const hasOnCreate = /void\s+onCreate\s*\(\s*Bundle\s+savedInstanceState\s*\)\s*\{/.test(javaSrc);
+                const onCreateHeader = hasOnCreate ? [] : [
                   '',
                   '  @Override',
                   '  public void onCreate(Bundle savedInstanceState) {',
                   '    super.onCreate(savedInstanceState);',
                   '    requestInfinityRuntimePermissions();',
                   '    configureInfinityWebChromeClient();',
-                  '  }',
+                  '  }'
+                ];
+                if (hasOnCreate) {
+                  javaSrc = javaSrc.replace(/(super\.onCreate\(savedInstanceState\);)/, '$1\n    requestInfinityRuntimePermissions();\n    configureInfinityWebChromeClient();');
+                }
+                const method = [...onCreateHeader,
                   '  private void requestInfinityRuntimePermissions() {',
                   '    String[] perms = new String[]{' + permArray + '};',
                   '    List<String> missing = new ArrayList<>();',
