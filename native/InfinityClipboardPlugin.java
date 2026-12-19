@@ -14,7 +14,7 @@ public class InfinityClipboardPlugin extends Plugin {
 
   @PluginMethod
   public void write(PluginCall call) {
-    final String text = call.getString("value", "");
+    final String text = call.getString("value", call.getString("string", ""));
     getActivity().runOnUiThread(() -> {
       try {
         ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
