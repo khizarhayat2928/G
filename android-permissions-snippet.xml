@@ -1,4 +1,4 @@
-<!-- Package: com.infinityshell.infinityshell | Version: 6.0.0 (12) | Orientation: unspecified | Fullscreen: true -->
+<!-- Package: com.infinityshell.infinityshell | Version: 7.0.0 (14) | Orientation: unspecified | Fullscreen: true -->
 <uses-permission android:name="android.permission.INTERNET" />
 <uses-permission android:name="android.permission.CAMERA" />
 <uses-permission android:name="android.permission.RECORD_AUDIO" />
