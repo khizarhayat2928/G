@@ -1,6 +1,6 @@
 {
-  "appId": "com.infinityshell.infinityshell8",
-  "appName": "infinity shell (8)",
+  "appId": "com.infinityshell.infinityshell",
+  "appName": "Infinity Shell",
   "webDir": "www",
   "bundledWebRuntime": false,
   "android": {
