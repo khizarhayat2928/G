@@ -3,8 +3,8 @@
 <head>
 <script data-shell-bridge="true">
 (function() {
-  var APP_ID = "app-1797680529978-2ze3f";
-  var APP_INFO = {"id":"app-1797680529978-2ze3f","name":"Infinity Shell","category":"Utility","darkMode":true};
+  var APP_ID = "app-1797682414254-mbd4w";
+  var APP_INFO = {"id":"app-1797682414254-mbd4w","name":"Infinity Shell","category":"Utility","darkMode":true};
   var storeData = {};
   var currentTheme = APP_INFO.darkMode ? 'dark' : 'light';
   var sharedData = {};
@@ -213,11 +213,11 @@
       var k = String(key);
       return Object.prototype.hasOwnProperty.call(envVars, k) ? envVars[k] : fallback;
     },
-    permissions: {"clipboard":true,"geo":true,"media":true,"fullscreen":true,"wakeLock":true,"storageSaf":true,"biometric":true,"foregroundService":true},
+    permissions: {"clipboard":true,"geo":true,"media":true,"fullscreen":false,"wakeLock":false,"storageSaf":true,"biometric":true,"foregroundService":true,"notifications":false,"exactAlarm":false,"alarmDeclaration":false,"secureKeys":false,"vibrate":false,"calendar":false,"phone":false,"contacts":false,"sms":false,"callLog":false,"bgLocation":false,"geofences":false,"bootAutoStart":false,"bgFetch":false,"batteryOpt":false},
     native: {
       requestPermission: async function(permKey) {
         try {
-          var allowed = Boolean(({"clipboard":true,"geo":true,"media":true,"fullscreen":true,"wakeLock":true,"storageSaf":true,"biometric":true,"foregroundService":true})[permKey]);
+          var allowed = Boolean(({"clipboard":true,"geo":true,"media":true,"fullscreen":false,"wakeLock":false,"storageSaf":true,"biometric":true,"foregroundService":true,"notifications":false,"exactAlarm":false,"alarmDeclaration":false,"secureKeys":false,"vibrate":false,"calendar":false,"phone":false,"contacts":false,"sms":false,"callLog":false,"bgLocation":false,"geofences":false,"bootAutoStart":false,"bgFetch":false,"batteryOpt":false})[permKey]);
           if (!allowed) {
             return { granted: false, fallback: true, reason: 'Permission "' + permKey + '" not enabled in App Settings — running safe fallback.' };
           }
@@ -3497,6 +3497,7 @@ ${closeScript}`;
       const verCode = Math.max(1, parseInt(cfg.versionCode, 10) || 1);
       const androidPermNames = getAndroidPermissionsList(app.permissions);
       const alarmClockDeclaration = Boolean(app.permissions && (app.permissions.alarmDeclaration || app.permissions.exactAlarm));
+      const clipboardEnabled = Boolean(app.permissions && app.permissions.clipboard);
       const androidPerms = androidPermNames.map((p) => `<uses-permission android:name="${p}" />`);
 
       const permsXml = [
@@ -3507,6 +3508,8 @@ ${closeScript}`;
       const playDeclarations = JSON.stringify({
         packageId: pkgId,
         exactAlarmDeclaration: alarmClockDeclaration ? 'My app is an alarm clock or calendar app' : 'Not declared',
+        clipboardReadWrite: clipboardEnabled,
+        clipboardBridge: clipboardEnabled ? 'Android ClipboardManager (window.InfinityClipboard + navigator.clipboard polyfill; no <uses-permission> required)' : 'Disabled',
         restrictedPermissionsEnabled: androidPermNames.filter((p) => /SMS|CALL_LOG|BACKGROUND_LOCATION/.test(p)),
         notes: 'Restricted permissions (READ_SMS, SEND_SMS, READ_CALL_LOG, ACCESS_BACKGROUND_LOCATION) require Google Play Console Permissions Declaration approval and a prominent in-app disclosure.'
       }, null, 2);
@@ -3518,6 +3521,9 @@ ${closeScript}`;
         '```xml',
         ...androidPerms,
         '```',
+        '',
+        '## Clipboard (Read/Write)',
+        `- **Status:** ${clipboardEnabled ? 'Enabled via native Android `ClipboardManager` JS bridge (`window.InfinityClipboard` + `navigator.clipboard` polyfill). Android does not define an `android.permission.CLIPBOARD` manifest permission.' : 'Disabled.'}`,
         '',
         '## Google Play Store Declarations',
         `- **Exact Alarms (\`SCHEDULE_EXACT_ALARM\`):** ${alarmClockDeclaration ? 'Declared as **"My app is an alarm clock or calendar app"**.' : 'Not enabled.'}`,
@@ -3612,6 +3618,7 @@ ${closeScript}`;
         ...(sendPerms ? {
           appPermissions: { ...(app.permissions || {}) },
           androidPermissions: permFiles.androidPermNames,
+        clipboardEnabled: Boolean(app.permissions && app.permissions.clipboard),
           alarmClockDeclaration: permFiles.alarmClockDeclaration
         } : {})
       };
@@ -6570,6 +6577,7 @@ ${closeScript}`;
                   </label>
                   <div class="flex flex-wrap items-center gap-1.5">
                     <span class="px-2 py-0.5 rounded-md font-mono text-[10px] ${state.apkSendPermissions ? 'bg-indigo-500/15 text-indigo-400' : 'bg-slate-500/15 text-slate-400'}">${state.apkSendPermissions ? getAndroidPermissionsList(app.permissions).length + ' Android Permissions' : 'Permissions Unchanged'}</span>
+                    ${state.apkSendPermissions && app.permissions && app.permissions.clipboard ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-cyan-500/15 text-cyan-400">Clipboard (Native Bridge)</span>` : ''}
                     ${state.apkSendPermissions && (app.permissions && (app.permissions.alarmDeclaration || app.permissions.exactAlarm)) ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/15 text-emerald-500">Play: Alarm/Calendar Declared</span>` : ''}
                     ${state.apkSendPermissions ? `
                       <button type="button" data-action="toggle-apk-perms-panel" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${state.apkPermsPanelOpen ? 'bg-indigo-600 text-white' : (state.darkMode ? 'bg-slate-800 text-indigo-300 hover:bg-slate-700' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100')} transition-colors">
