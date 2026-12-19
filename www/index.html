@@ -3,8 +3,8 @@
 <head>
 <script data-shell-bridge="true">
 (function() {
-  var APP_ID = "app-1797683674121-mz64v";
-  var APP_INFO = {"id":"app-1797683674121-mz64v","name":"Infinity Shell","category":"Utility","darkMode":true};
+  var APP_ID = "app-1797684815480-tnrtf";
+  var APP_INFO = {"id":"app-1797684815480-tnrtf","name":"Infinity Shell","category":"Utility","darkMode":true};
   var storeData = {};
   var currentTheme = APP_INFO.darkMode ? 'dark' : 'light';
   var sharedData = {};
@@ -3490,7 +3490,7 @@ ${closeScript}`;
     }
 
     function buildInfinityClipboardPluginJava() {
-      return "package __CAPACITOR_PACKAGE__;\n\nimport android.content.ClipData;\nimport android.content.ClipboardManager;\nimport android.content.Context;\nimport com.getcapacitor.JSObject;\nimport com.getcapacitor.Plugin;\nimport com.getcapacitor.PluginCall;\nimport com.getcapacitor.PluginMethod;\nimport com.getcapacitor.annotation.CapacitorPlugin;\n\n@CapacitorPlugin(name = \"InfinityClipboard\")\npublic class InfinityClipboardPlugin extends Plugin {\n\n  @PluginMethod\n  public void write(PluginCall call) {\n    final String text = call.getString(\"value\", \"\");\n    getActivity().runOnUiThread(() -> {\n      try {\n        ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);\n        if (cm == null) {\n          call.reject(\"ClipboardManager unavailable\");\n          return;\n        }\n        ClipData clip = ClipData.newPlainText(\"text\", text != null ? text : \"\");\n        cm.setPrimaryClip(clip);\n        JSObject ret = new JSObject();\n        ret.put(\"ok\", true);\n        call.resolve(ret);\n      } catch (Exception e) {\n        call.reject(\"Clipboard write failed: \" + e.getMessage());\n      }\n    });\n  }\n\n  @PluginMethod\n  public void read(PluginCall call) {\n    getActivity().runOnUiThread(() -> {\n      try {\n        ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);\n        if (cm == null || !cm.hasPrimaryClip()) {\n          JSObject ret = new JSObject();\n          ret.put(\"value\", \"\");\n          ret.put(\"ok\", true);\n          call.resolve(ret);\n          return;\n        }\n        ClipData clip = cm.getPrimaryClip();\n        String result = \"\";\n        if (clip != null && clip.getItemCount() > 0) {\n          CharSequence cs = clip.getItemAt(0).coerceToText(getContext());\n          if (cs != null) result = cs.toString();\n        }\n        JSObject ret = new JSObject();\n        ret.put(\"value\", result);\n        ret.put(\"ok\", true);\n        call.resolve(ret);\n      } catch (Exception e) {\n        call.reject(\"Clipboard read failed: \" + e.getMessage());\n      }\n    });\n  }\n}\n";
+      return "package __CAPACITOR_PACKAGE__;\n\nimport android.content.ClipData;\nimport android.content.ClipboardManager;\nimport android.content.Context;\nimport com.getcapacitor.JSObject;\nimport com.getcapacitor.Plugin;\nimport com.getcapacitor.PluginCall;\nimport com.getcapacitor.PluginMethod;\nimport com.getcapacitor.annotation.CapacitorPlugin;\n\n@CapacitorPlugin(name = \"InfinityClipboard\")\npublic class InfinityClipboardPlugin extends Plugin {\n\n  @PluginMethod\n  public void write(PluginCall call) {\n    final String text = call.getString(\"value\", call.getString(\"string\", \"\"));\n    getActivity().runOnUiThread(() -> {\n      try {\n        ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);\n        if (cm == null) {\n          call.reject(\"ClipboardManager unavailable\");\n          return;\n        }\n        ClipData clip = ClipData.newPlainText(\"text\", text != null ? text : \"\");\n        cm.setPrimaryClip(clip);\n        JSObject ret = new JSObject();\n        ret.put(\"ok\", true);\n        call.resolve(ret);\n      } catch (Exception e) {\n        call.reject(\"Clipboard write failed: \" + e.getMessage());\n      }\n    });\n  }\n\n  @PluginMethod\n  public void read(PluginCall call) {\n    getActivity().runOnUiThread(() -> {\n      try {\n        ClipboardManager cm = (ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);\n        if (cm == null || !cm.hasPrimaryClip()) {\n          JSObject ret = new JSObject();\n          ret.put(\"value\", \"\");\n          ret.put(\"ok\", true);\n          call.resolve(ret);\n          return;\n        }\n        ClipData clip = cm.getPrimaryClip();\n        String result = \"\";\n        if (clip != null && clip.getItemCount() > 0) {\n          CharSequence cs = clip.getItemAt(0).coerceToText(getContext());\n          if (cs != null) result = cs.toString();\n        }\n        JSObject ret = new JSObject();\n        ret.put(\"value\", result);\n        ret.put(\"ok\", true);\n        call.resolve(ret);\n      } catch (Exception e) {\n        call.reject(\"Clipboard read failed: \" + e.getMessage());\n      }\n    });\n  }\n}\n";
     }
 
     function buildInfinityClipboardBridgeJs() {
@@ -5255,8 +5255,30 @@ ${closeScript}`;
       const blob = downloadBlobCache.get(id);
       if (!item || !blob) { showToast('File blob not in memory; redownload first to share'); return; }
       try {
+        // 1. Direct Capacitor Native Share Plugin (Android Share Sheet)
+        const infShare = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.InfinityShare;
+        if (infShare && typeof infShare.share === 'function') {
+          const b64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(reader.error || new Error('File read failed'));
+            reader.readAsDataURL(blob);
+          });
+          await infShare.share({
+            title: item.filename,
+            text: `Download: ${item.filename}`,
+            dialogTitle: `Share ${item.filename}`,
+            fileBase64: b64,
+            fileName: item.filename,
+            fileMime: blob.type || 'application/octet-stream'
+          });
+          return;
+        }
+        // 2. InfinitySharePlugin JS wrapper or Web Share API
         const file = new File([blob], item.filename, { type: blob.type || 'application/octet-stream' });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        if (window.InfinitySharePlugin && typeof window.InfinitySharePlugin.share === 'function') {
+          await window.InfinitySharePlugin.share({ files: [file], title: item.filename, text: `Download: ${item.filename}` });
+        } else if (navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({ files: [file], title: item.filename });
         } else if (navigator.share) {
           await navigator.share({ title: item.filename, text: `Download: ${item.filename}` });
@@ -5797,6 +5819,13 @@ ${closeScript}`;
     }
 
     async function infinityReadClipboard() {
+      try {
+        const infCap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.InfinityClipboard;
+        if (infCap && typeof infCap.read === 'function') {
+          const res = await infCap.read();
+          return { ok: true, text: String((res && res.value) ?? ''), method: 'capacitor-infinity-clipboard' };
+        }
+      } catch (e) {}
       try {
         if (window.InfinityClipboard && typeof window.InfinityClipboard.read === 'function') {
           const nativeTxt = window.InfinityClipboard.read();
@@ -14718,7 +14747,22 @@ fi
       const str = String(text || '');
       // Always keep an internal copy so in-app Paste works even inside locked-down WebViews
       _infinityInternalClipboard = str;
-      // 1. Capacitor Clipboard Plugin (if installed)
+      // 1a. Infinity Shell Native Capacitor Clipboard Plugin
+      try {
+        const infCap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.InfinityClipboard;
+        if (infCap && typeof infCap.write === 'function') {
+          await infCap.write({ value: str, string: str });
+          return true;
+        }
+      } catch (e) {}
+      // 1b. Infinity Shell Direct WebView Clipboard Bridge
+      try {
+        if (window.InfinityClipboard && typeof window.InfinityClipboard.copy === 'function') {
+          window.InfinityClipboard.copy(str);
+          return true;
+        }
+      } catch (e) {}
+      // 1c. Standard Capacitor Clipboard Plugin (if installed)
       try {
         const capClip = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Clipboard;
         if (capClip && typeof capClip.write === 'function') {
@@ -14773,7 +14817,26 @@ fi
     }
 
     async function pasteTextFromClipboard() {
-      // 1. Capacitor Clipboard Plugin
+      // 1a. Infinity Shell Native Capacitor Clipboard Plugin
+      try {
+        const infCap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.InfinityClipboard;
+        if (infCap && typeof infCap.read === 'function') {
+          const res = await infCap.read();
+          if (res && typeof res.value === 'string' && res.value.length > 0) {
+            return { ok: true, text: res.value };
+          }
+        }
+      } catch (e) {}
+      // 1b. Infinity Shell Direct WebView Clipboard Bridge
+      try {
+        if (window.InfinityClipboard && typeof window.InfinityClipboard.read === 'function') {
+          const nativeTxt = window.InfinityClipboard.read();
+          if (typeof nativeTxt === 'string' && nativeTxt.length > 0) {
+            return { ok: true, text: nativeTxt };
+          }
+        }
+      } catch (e) {}
+      // 1c. Standard Capacitor Clipboard Plugin
       try {
         const capClip = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Clipboard;
         if (capClip && typeof capClip.read === 'function') {
