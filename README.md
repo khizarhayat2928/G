@@ -1,6 +1,6 @@
-# infinity shell (4) — Android APK Project
+# infinity shell (5) — Android APK Project
 
-- **Package ID:** `com.infinityshell.infinityshell4`
+- **Package ID:** `com.infinityshell.infinityshell5`
 - **Version:** `1.0.0` (code `1`)
 - **Orientation:** `unspecified`
 - **Fullscreen:** `true`
