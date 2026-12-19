@@ -3,8 +3,8 @@
 <head>
 <script data-shell-bridge="true">
 (function() {
-  var APP_ID = "app-1797678998350-dm934";
-  var APP_INFO = {"id":"app-1797678998350-dm934","name":"infinity shell (8)","category":"Utility","darkMode":true};
+  var APP_ID = "app-1797679527849-s3837";
+  var APP_INFO = {"id":"app-1797679527849-s3837","name":"Infinity Shell","category":"Utility","darkMode":true};
   var storeData = {};
   var currentTheme = APP_INFO.darkMode ? 'dark' : 'light';
   var sharedData = {};
@@ -213,11 +213,11 @@
       var k = String(key);
       return Object.prototype.hasOwnProperty.call(envVars, k) ? envVars[k] : fallback;
     },
-    permissions: {"clipboard":true,"geo":true,"media":true,"fullscreen":false,"wakeLock":false,"storageSaf":true,"biometric":true},
+    permissions: {"clipboard":true,"notifications":false,"exactAlarm":false,"alarmDeclaration":false,"storageSaf":true,"secureKeys":false,"vibrate":false,"biometric":true,"calendar":false,"phone":false,"contacts":false,"sms":false,"callLog":false,"foregroundService":false,"bgLocation":false,"geofences":false,"bootAutoStart":false,"bgFetch":false,"batteryOpt":false,"geo":true,"media":true,"fullscreen":false,"wakeLock":false},
     native: {
       requestPermission: async function(permKey) {
         try {
-          var allowed = Boolean(({"clipboard":true,"geo":true,"media":true,"fullscreen":false,"wakeLock":false,"storageSaf":true,"biometric":true})[permKey]);
+          var allowed = Boolean(({"clipboard":true,"notifications":false,"exactAlarm":false,"alarmDeclaration":false,"storageSaf":true,"secureKeys":false,"vibrate":false,"biometric":true,"calendar":false,"phone":false,"contacts":false,"sms":false,"callLog":false,"foregroundService":false,"bgLocation":false,"geofences":false,"bootAutoStart":false,"bgFetch":false,"batteryOpt":false,"geo":true,"media":true,"fullscreen":false,"wakeLock":false})[permKey]);
           if (!allowed) {
             return { granted: false, fallback: true, reason: 'Permission "' + permKey + '" not enabled in App Settings — running safe fallback.' };
           }
@@ -1378,6 +1378,7 @@
       ghDiffCollapsedHunks: {},
       ghDiffExpandedFull: false,
       ghUploadCanceled: false,
+      ghBuildRefreshing: false,
       ghDiffLoading: false,
       ghTriggerSubTab: 'build', // 'build' | 'releases' | 'files' | 'config'
       ghDispatchBuildType: 'debug',
@@ -5920,6 +5921,62 @@ ${closeScript}`;
       `;
     }
 
+
+    async function refreshGitHubBuildStatus() {
+      const repo = (state.ghRepo || '').trim();
+      const token = (state.ghToken || '').trim();
+      const runId = state.ghActiveRunId;
+      if (!repo || !token || !runId || state.ghBuildRefreshing) return;
+      state.ghBuildRefreshing = true;
+      render();
+      try {
+        const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' };
+        const [runRes, jobsRes] = await Promise.all([
+          fetch(`https://api.github.com/repos/${repo}/actions/runs/${runId}`, { headers, cache: 'no-store' }),
+          fetch(`https://api.github.com/repos/${repo}/actions/runs/${runId}/jobs`, { headers, cache: 'no-store' })
+        ]);
+        if (runRes.ok) {
+          const runData = await runRes.json();
+          if (runData.html_url) state.ghBuildRunUrl = runData.html_url;
+          const st = runData.status || 'in_progress';
+          const conc = runData.conclusion || '';
+          if (st === 'completed') {
+            state.ghBuildRunning = false;
+            if (conc === 'success') {
+              const artRes = await fetch(`https://api.github.com/repos/${repo}/actions/runs/${runId}/artifacts`, { headers, cache: 'no-store' });
+              if (artRes.ok) {
+                const artData = await artRes.json();
+                const apkArt = (artData.artifacts || []).find((a) => !a.expired);
+                if (apkArt && apkArt.archive_download_url) state.ghArtifactUrl = apkArt.archive_download_url;
+              }
+              state.ghBuildStatus = 'Build succeeded! APK artifact ready.';
+            } else {
+              state.ghBuildStatus = `Build finished: ${conc || 'failed'}.`;
+            }
+          } else {
+            state.ghBuildStatus = `Building (${st.replace(/_/g, ' ')}) — updated ${new Date().toLocaleTimeString()}`;
+          }
+        }
+        if (jobsRes.ok) {
+          const jobsData = await jobsRes.json();
+          const job = (jobsData.jobs || [])[0];
+          if (job && Array.isArray(job.steps)) {
+            state.ghRunSteps = job.steps.map((s) => ({
+              name: s.name,
+              status: s.status,
+              conclusion: s.conclusion || ''
+            }));
+          }
+        }
+        showToast('Build status refreshed');
+      } catch (err) {
+        showToast('Refresh failed: ' + ((err && err.message) || 'Network error'));
+      } finally {
+        state.ghBuildRefreshing = false;
+        render();
+      }
+    }
+
     function cancelGitHubUpload() {
       if (_ghUploadAbortController) {
         try { _ghUploadAbortController.abort(); } catch (e) {}
@@ -6661,9 +6718,12 @@ ${closeScript}`;
                     ` : ''}
                     ${state.ghBuildStatus ? `
                       <div class="p-2.5 rounded-xl border ${state.darkMode ? 'bg-indigo-950/30 border-indigo-500/30' : 'bg-indigo-50 border-indigo-200'} space-y-2">
-                        <div class="flex items-center gap-2">
-                          ${state.ghBuildRunning ? `<span class="w-2 h-2 rounded-full bg-indigo-500 animate-ping shrink-0"></span>` : ''}
-                          <p id="gh-build-status-text" class="text-xs font-medium text-indigo-400">${escapeHtml(state.ghBuildStatus)}</p>
+                        <div class="flex items-center justify-between gap-2">
+                          <div class="flex items-center gap-2 min-w-0">
+                            ${state.ghBuildRunning ? `<span class="w-2 h-2 rounded-full bg-indigo-500 animate-ping shrink-0"></span>` : ''}
+                            <p id="gh-build-status-text" class="text-xs font-medium text-indigo-400 truncate">${escapeHtml(state.ghBuildStatus)}</p>
+                          </div>
+                          ${state.ghBuildRunning && state.ghActiveRunId ? `<button type="button" data-action="refresh-gh-build-status" ${state.ghBuildRefreshing ? 'disabled' : ''} class="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 disabled:opacity-50">${state.ghBuildRefreshing ? '...' : 'Refresh'}</button>` : ''}
                         </div>
                         <div id="gh-build-steps-box" class="space-y-0.5 ${state.ghRunSteps.length ? '' : 'hidden'}">${renderRunStepsHtml(state.ghRunSteps)}</div>
                       </div>
@@ -6689,6 +6749,7 @@ ${closeScript}`;
                         <button type="button" data-action="cancel-gh-upload" class="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-rose-600 hover:bg-rose-500 text-white">Cancel Upload</button>
                       ` : ''}
                       ${state.ghBuildRunning && state.ghActiveRunId ? `
+                        <button type="button" data-action="refresh-gh-build-status" ${state.ghBuildRefreshing ? 'disabled' : ''} class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 disabled:opacity-60 text-white">${state.ghBuildRefreshing ? 'Refreshing...' : 'Refresh'}</button>
                         <button type="button" data-action="cancel-gh-build-run" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white">Cancel Run</button>
                       ` : ''}
                       ${(state.apkError || (state.ghBuildStatus && !state.ghBuildRunning && !state.ghArtifactUrl)) && !state.ghAiDiagnosing ? `
@@ -20369,6 +20430,8 @@ fi
             sendPermissions: state.apkSendPermissions
           });
         }
+      } else if (action === 'refresh-gh-build-status') {
+        await refreshGitHubBuildStatus();
       } else if (action === 'cancel-gh-upload') {
         cancelGitHubUpload();
       } else if (action === 'gh-diff-mode') {
