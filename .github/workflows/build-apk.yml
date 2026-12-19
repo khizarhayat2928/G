@@ -138,8 +138,8 @@ jobs:
             }
             if (!html.includes('infinity-fullscreen-edge')) {
               const cssTag = '<style id="infinity-fullscreen-edge">html,body{margin:0;padding:0;min-height:100dvh;width:100%;overscroll-behavior-y:none;}:root{--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);}</style>';
-              if (/</head>/i.test(html)) {
-                html = html.replace(/</head>/i, cssTag + '\n</head>');
+              if (/<\/head>/i.test(html)) {
+                html = html.replace(/<\/head>/i, cssTag + '\n</head>');
               } else {
                 html = cssTag + '\n' + html;
               }
