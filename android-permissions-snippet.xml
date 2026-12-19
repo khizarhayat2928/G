@@ -1,5 +1,6 @@
-<!-- Package: com.infinityshell.infinityshell | Version: 3.0.0 (1) | Orientation: unspecified | Fullscreen: true -->
+<!-- Package: com.infinityshell.infinityshell | Version: 3.2.0 (1) | Orientation: unspecified | Fullscreen: true -->
 <uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.WAKE_LOCK" />
 <uses-permission android:name="android.permission.CAMERA" />
 <uses-permission android:name="android.permission.RECORD_AUDIO" />
 <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
