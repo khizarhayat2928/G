@@ -246,14 +246,20 @@ jobs:
                   javaSrc = javaSrc.replace('public class MainActivity', requiredImports.join('\n') + '\npublic class MainActivity');
                 }
                 const permArray = runtimePerms.map((p) => '"' + p + '"').join(', ');
-                const method = [
+                const hasOnCreate = /void\s+onCreate\s*\(\s*Bundle\s+savedInstanceState\s*\)\s*\{/.test(javaSrc);
+                const onCreateHeader = hasOnCreate ? [] : [
                   '',
                   '  @Override',
                   '  public void onCreate(Bundle savedInstanceState) {',
                   '    super.onCreate(savedInstanceState);',
                   '    requestInfinityRuntimePermissions();',
                   '    configureInfinityWebChromeClient();',
-                  '  }',
+                  '  }'
+                ];
+                if (hasOnCreate) {
+                  javaSrc = javaSrc.replace(/(super\.onCreate\(savedInstanceState\);)/, '$1\n    requestInfinityRuntimePermissions();\n    configureInfinityWebChromeClient();');
+                }
+                const method = [...onCreateHeader,
                   '  private void requestInfinityRuntimePermissions() {',
                   '    String[] perms = new String[]{' + permArray + '};',
                   '    List<String> missing = new ArrayList<>();',
