@@ -1,10 +1,10 @@
-# infinity shell (8) — Android APK Project
+# Infinity Shell — Android APK Project
 
-- **Package ID:** `com.infinityshell.infinityshell8`
-- **Version:** `1.0.0` (code `1`)
+- **Package ID:** `com.infinityshell.infinityshell`
+- **Version:** `3.0.0` (code `1`)
 - **Orientation:** `unspecified`
 - **Fullscreen:** `true`
-- **Custom Icon:** `Default Capacitor Icon`
+- **Custom Icon:** `resources/icon.png`
 
 ## Option 1: Build APK Locally (Android Studio / Gradle)
 ```bash
