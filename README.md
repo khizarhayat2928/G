@@ -1,7 +1,7 @@
 # Infinity Shell — Android APK Project
 
 - **Package ID:** `com.infinityshell.infinityshell`
-- **Version:** `3.0.0` (code `1`)
+- **Version:** `3.2.0` (code `1`)
 - **Orientation:** `unspecified`
 - **Fullscreen:** `true`
 - **Custom Icon:** `resources/icon.png`
