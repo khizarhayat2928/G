@@ -99,7 +99,10 @@ jobs:
                 'import android.speech.tts.UtteranceProgressListener;',
                 'import android.webkit.JavascriptInterface;',
                 'import android.webkit.WebView;',
-                'import java.util.Locale;'
+                'import java.util.Locale;',
+                'import android.content.ClipData;',
+                'import android.content.ClipboardManager;',
+                'import android.content.Context;'
               ].filter((imp) => !j.includes(imp));
               if (imports.length > 0) {
                 j = j.replace('public class MainActivity', imports.join('\n') + '\npublic class MainActivity');
@@ -150,6 +153,24 @@ jobs:
                 '            if (infinityTts != null) infinityTts.stop();',
                 '          }',
                 '        }, "InfinityTTS");',
+                '        wv.addJavascriptInterface(new Object() {',
+                '          @JavascriptInterface public boolean copy(String text) {',
+                '            try {',
+                '              ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);',
+                '              if (cm == null) return false;',
+                '              cm.setPrimaryClip(ClipData.newPlainText("InfinityShell", text != null ? text : ""));',
+                '              return true;',
+                '            } catch (Exception e) { return false; }',
+                '          }',
+                '          @JavascriptInterface public String read() {',
+                '            try {',
+                '              ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);',
+                '              if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip() == null || cm.getPrimaryClip().getItemCount() == 0) return "";',
+                '              CharSequence cs = cm.getPrimaryClip().getItemAt(0).coerceToText(MainActivity.this);',
+                '              return cs != null ? cs.toString() : "";',
+                '            } catch (Exception e) { return ""; }',
+                '          }',
+                '        }, "InfinityClipboard");',
                 '      }',
                 '    } catch (Exception ignored) {}',
                 '  }',
@@ -184,7 +205,7 @@ jobs:
               html = html.replace(/(<meta[^>]*name=["']viewport["'][^>]*content=["'][^"']*)(["'])/i, '$1, viewport-fit=cover$2');
             }
             if (!html.includes('infinity-fullscreen-edge')) {
-              const cssTag = '<style id="infinity-fullscreen-edge">html,body{margin:0;padding:0;min-height:100dvh;width:100%;overscroll-behavior-y:none;}:root{--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);}</style>';
+              const cssTag = '<style id="infinity-fullscreen-edge">html,body{margin:0;padding:0;min-height:100dvh;width:100%;overscroll-behavior-y:none;}:root{--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);}</style><script>(function(){if(!window.InfinityClipboard)return;var origWrite=navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText.bind(navigator.clipboard):null;var origRead=navigator.clipboard&&navigator.clipboard.readText?navigator.clipboard.readText.bind(navigator.clipboard):null;if(!navigator.clipboard){try{Object.defineProperty(navigator,"clipboard",{value:{},configurable:true});}catch(e){}}if(navigator.clipboard){navigator.clipboard.writeText=function(t){try{window.InfinityClipboard.copy(String(t==null?"":t));return Promise.resolve();}catch(e){return origWrite?origWrite(t):Promise.reject(e);}};navigator.clipboard.readText=function(){try{return Promise.resolve(String(window.InfinityClipboard.read()||""));}catch(e){return origRead?origRead():Promise.reject(e);}};}})();</script>';
               if (/<\/head>/i.test(html)) {
                 html = html.replace(/<\/head>/i, cssTag + '\n</head>');
               } else {
