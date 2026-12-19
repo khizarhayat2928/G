@@ -1,4 +1,4 @@
-# infinity shell (5) — Native Permissions & Store Guide
+# infinity shell (6) — Native Permissions & Store Guide
 
 ## Android (`AndroidManifest.xml`)
 ```xml
@@ -9,6 +9,11 @@
 <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+<uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+<uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+<uses-permission android:name="android.permission.USE_BIOMETRIC" />
+<uses-permission android:name="android.permission.USE_FINGERPRINT" />
 ```
 
 ## Google Play Store Declarations
