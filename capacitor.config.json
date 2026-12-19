@@ -1,0 +1,20 @@
+{
+  "appId": "com.infinityshell.infinityshell4",
+  "appName": "infinity shell (4)",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "launchAutoHide": true,
+      "backgroundColor": "#0f172a",
+      "showSpinner": true,
+      "androidSpinnerStyle": "large",
+      "splashFullScreen": true,
+      "splashImmersive": true
+    }
+  }
+}
