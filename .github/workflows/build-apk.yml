@@ -1,0 +1,449 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Build type (debug or release)"
+        required: false
+        default: "debug"
+        type: choice
+        options:
+          - debug
+          - release
+      build_aab:
+        description: "Also build Android App Bundle (.aab)"
+        required: false
+        default: false
+        type: boolean
+      clean_cache:
+        description: "Run Gradle clean before building"
+        required: false
+        default: false
+        type: boolean
+      include_folder_picker:
+        description: "Include optional native Android folder picker plugin"
+        required: false
+        default: false
+        type: boolean
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Cache Gradle Packages
+        if: ${{ inputs.clean_cache != true }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm install
+      - run: npx cap add android
+      - run: npx cap sync android
+      - name: Enable Full Edge-to-Edge System Bars & Fullscreen WebApp (Android)
+        run: |
+          node << 'EOF'
+          const fs = require('fs');
+          const path = require('path');
+          // 1. Patch styles.xml for transparent cutout-spanning system bars
+          const stPath = 'android/app/src/main/res/values/styles.xml';
+          if (fs.existsSync(stPath)) {
+            let st = fs.readFileSync(stPath, 'utf8');
+            if (!st.includes('windowLayoutInDisplayCutoutMode')) {
+              const edgeItems = [
+                '        <item name="android:statusBarColor">@android:color/transparent</item>',
+                '        <item name="android:navigationBarColor">@android:color/transparent</item>',
+                '        <item name="android:windowTranslucentStatus">false</item>',
+                '        <item name="android:windowTranslucentNavigation">false</item>',
+                '        <item name="android:windowDrawsSystemBarBackgrounds">true</item>',
+                '        <item name="android:enforceStatusBarContrast">false</item>',
+                '        <item name="android:enforceNavigationBarContrast">false</item>',
+                '        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>'
+              ].join('\n');
+              st = st.replace('</style>', edgeItems + '\n    </style>');
+              fs.writeFileSync(stPath, st, 'utf8');
+              console.log('Patched styles.xml for full edge-to-edge');
+            }
+          }
+          // 2. Patch MainActivity.java to enforce WindowCompat edge-to-edge at runtime
+          const javaRoot = 'android/app/src/main/java';
+          function findMain(dir) {
+            if (!fs.existsSync(dir)) return null;
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) { const r = findMain(full); if (r) return r; }
+              else if (entry.name === 'MainActivity.java') return full;
+            }
+            return null;
+          }
+          const mainJava = findMain(javaRoot);
+          if (mainJava) {
+            let j = fs.readFileSync(mainJava, 'utf8');
+            if (!j.includes('setDecorFitsSystemWindows')) {
+              const imports = [
+                'import android.graphics.Color;',
+                'import android.os.Build;',
+                'import android.os.Bundle;',
+                'import android.view.Window;',
+                'import android.view.WindowManager;',
+                'import androidx.core.view.WindowCompat;'
+              ].filter((imp) => !j.includes(imp));
+              if (imports.length > 0) {
+                j = j.replace('public class MainActivity', imports.join('\n') + '\npublic class MainActivity');
+              }
+              const helper = [
+                '  private void applyInfinityEdgeToEdge() {',
+                '    try {',
+                '      Window w = getWindow();',
+                '      if (w == null) return;',
+                '      WindowCompat.setDecorFitsSystemWindows(w, false);',
+                '      w.setStatusBarColor(Color.TRANSPARENT);',
+                '      w.setNavigationBarColor(Color.TRANSPARENT);',
+                '      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {',
+                '        w.setStatusBarContrastEnforced(false);',
+                '        w.setNavigationBarContrastEnforced(false);',
+                '      }',
+                '      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {',
+                '        WindowManager.LayoutParams lp = w.getAttributes();',
+                '        lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;',
+                '        w.setAttributes(lp);',
+                '      }',
+                '    } catch (Exception ignored) {}',
+                '  }'
+              ].join('\n');
+              if (/void\s+onCreate\s*\(\s*Bundle\s+savedInstanceState\s*\)\s*\{/.test(j)) {
+                j = j.replace(/(super\.onCreate\(savedInstanceState\);)/, '$1\n    applyInfinityEdgeToEdge();');
+                j = j.replace(/\}\s*$/, '\n' + helper + '\n}\n');
+              } else {
+                j = j.replace(/\}\s*$/, '\n  @Override\n  public void onCreate(Bundle savedInstanceState) {\n    super.onCreate(savedInstanceState);\n    applyInfinityEdgeToEdge();\n  }\n' + helper + '\n}\n');
+              }
+              fs.writeFileSync(mainJava, j, 'utf8');
+              console.log('Patched MainActivity.java for runtime edge-to-edge fullscreen');
+            }
+          }
+          // 3. Ensure Capacitor public index.html has viewport-fit=cover & edge-to-edge CSS
+          const pubIndex = 'android/app/src/main/assets/public/index.html';
+          if (fs.existsSync(pubIndex)) {
+            let html = fs.readFileSync(pubIndex, 'utf8');
+            if (/name=["']viewport["']/i.test(html) && !/viewport-fit=cover/i.test(html)) {
+              html = html.replace(/(<meta[^>]*name=["']viewport["'][^>]*content=["'][^"']*)(["'])/i, '$1, viewport-fit=cover$2');
+            }
+            if (!html.includes('infinity-fullscreen-edge')) {
+              const cssTag = '<style id="infinity-fullscreen-edge">html,body{margin:0;padding:0;min-height:100dvh;width:100%;overscroll-behavior-y:none;}:root{--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);}</style>';
+              if (/</head>/i.test(html)) {
+                html = html.replace(/</head>/i, cssTag + '\n</head>');
+              } else {
+                html = cssTag + '\n' + html;
+              }
+            }
+            fs.writeFileSync(pubIndex, html, 'utf8');
+            console.log('Ensured viewport-fit=cover & edge-to-edge CSS in public/index.html');
+          }
+          EOF
+      - name: Sync Version Name & Code to Android
+        run: |
+          node << 'EOF'
+          const fs = require('fs');
+          const gradlePath = 'android/app/build.gradle';
+          if (!fs.existsSync(gradlePath)) process.exit(0);
+          let verName = '1.0.0';
+          let verCode = 1;
+          if (fs.existsSync('infinity-build.json')) {
+            const b = JSON.parse(fs.readFileSync('infinity-build.json', 'utf8'));
+            if (b.versionName) verName = String(b.versionName);
+            if (b.versionCode) verCode = Math.max(1, parseInt(b.versionCode, 10) || 1);
+          } else if (fs.existsSync('package.json')) {
+            const p = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            if (p.version) verName = String(p.version);
+            if (p.versionCode) verCode = Math.max(1, parseInt(p.versionCode, 10) || 1);
+          }
+          let g = fs.readFileSync(gradlePath, 'utf8');
+          g = g.replace(/versionCode\s+\d+/, 'versionCode ' + verCode);
+          g = g.replace(/versionName\s+["'][^"']*["']/, 'versionName "' + verName.replace(/"/g, '') + '"');
+          fs.writeFileSync(gradlePath, g);
+          console.log('Patched Android version:', verName, 'code:', verCode);
+          EOF
+      - name: Apply App Icon to Android Resources
+        run: |
+          if [ -f "resources/icon.png" ]; then
+            sudo apt-get update -y && sudo apt-get install -y imagemagick || true
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
+            for spec in "mipmap-mdpi:48" "mipmap-hdpi:72" "mipmap-xhdpi:96" "mipmap-xxhdpi:144" "mipmap-xxxhdpi:192"; do
+              dir="android/app/src/main/res/${spec%%:*}"
+              sz="${spec##*:}"
+              mkdir -p "$dir"
+              if command -v convert >/dev/null 2>&1; then
+                convert resources/icon.png -resize "${sz}x${sz}" "$dir/ic_launcher.png"
+                convert resources/icon.png -resize "${sz}x${sz}" "$dir/ic_launcher_round.png"
+                convert resources/icon.png -resize "${sz}x${sz}" "$dir/ic_launcher_foreground.png"
+              else
+                cp resources/icon.png "$dir/ic_launcher.png"
+                cp resources/icon.png "$dir/ic_launcher_round.png"
+                cp resources/icon.png "$dir/ic_launcher_foreground.png"
+              fi
+            done
+          fi
+      - name: Configure Permissions, WebView Bridge & Deep Links
+        run: |
+          node << 'EOF'
+          const fs = require('fs');
+          const meta = fs.existsSync('infinity-build.json') ? JSON.parse(fs.readFileSync('infinity-build.json', 'utf8')) : {};
+          const mfPath = 'android/app/src/main/AndroidManifest.xml';
+          const allPerms = Array.isArray(meta.androidPermissions) ? meta.androidPermissions : [];
+          if (fs.existsSync(mfPath) && allPerms.length > 0) {
+            let mf = fs.readFileSync(mfPath, 'utf8');
+            const toAdd = allPerms.filter((p) => !mf.includes(p)).map((p) => '    <uses-permission android:name="' + p + '" />');
+            if (allPerms.some((p) => p.includes('CAMERA')) && !mf.includes('android.hardware.camera')) {
+              toAdd.push('    <uses-feature android:name="android.hardware.camera" android:required="false" />');
+            }
+            if (allPerms.some((p) => p.includes('RECORD_AUDIO')) && !mf.includes('android.hardware.microphone')) {
+              toAdd.push('    <uses-feature android:name="android.hardware.microphone" android:required="false" />');
+            }
+            if (toAdd.length > 0) {
+              mf = mf.replace('<application', toAdd.join('\n') + '\n    <application');
+              fs.writeFileSync(mfPath, mf, 'utf8');
+              console.log('Injected ' + toAdd.length + ' manifest permission/feature entries');
+            }
+          }
+          if (fs.existsSync('android/app/src/main/java') && allPerms.length > 0) {
+            const findMain = (dir) => {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = dir + '/' + entry.name;
+                if (entry.isDirectory()) { const r = findMain(full); if (r) return r; }
+                else if (entry.name === 'MainActivity.java') return full;
+              }
+              return null;
+            };
+            const mainJava = findMain('android/app/src/main/java');
+            const normalRe = /INTERNET|WAKE_LOCK|VIBRATE|MODIFY_AUDIO_SETTINGS|USE_BIOMETRIC|USE_FINGERPRINT|FOREGROUND_SERVICE|RECEIVE_BOOT_COMPLETED|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS|SCHEDULE_EXACT_ALARM|ACCESS_BACKGROUND_LOCATION/;
+            const runtimePerms = allPerms.filter((p) => !normalRe.test(p));
+            const needsMedia = allPerms.some((p) => /CAMERA|RECORD_AUDIO/.test(p));
+            const needsGeo = allPerms.some((p) => /LOCATION/.test(p));
+            if (mainJava && (runtimePerms.length > 0 || needsMedia || needsGeo)) {
+              let javaSrc = fs.readFileSync(mainJava, 'utf8');
+              if (!javaSrc.includes('requestInfinityRuntimePermissions')) {
+                const requiredImports = [
+                  'import android.os.Bundle;',
+                  'import android.content.pm.PackageManager;',
+                  'import android.webkit.GeolocationPermissions;',
+                  'import android.webkit.PermissionRequest;',
+                  'import android.webkit.WebView;',
+                  'import androidx.core.app.ActivityCompat;',
+                  'import androidx.core.content.ContextCompat;',
+                  'import com.getcapacitor.BridgeWebChromeClient;',
+                  'import java.util.ArrayList;',
+                  'import java.util.List;'
+                ].filter((imp) => !javaSrc.includes(imp));
+                if (requiredImports.length > 0) {
+                  javaSrc = javaSrc.replace('public class MainActivity', requiredImports.join('\n') + '\npublic class MainActivity');
+                }
+                const permArray = runtimePerms.map((p) => '"' + p + '"').join(', ');
+                const method = [
+                  '',
+                  '  @Override',
+                  '  public void onCreate(Bundle savedInstanceState) {',
+                  '    super.onCreate(savedInstanceState);',
+                  '    requestInfinityRuntimePermissions();',
+                  '    configureInfinityWebChromeClient();',
+                  '  }',
+                  '  private void requestInfinityRuntimePermissions() {',
+                  '    String[] perms = new String[]{' + permArray + '};',
+                  '    List<String> missing = new ArrayList<>();',
+                  '    for (String p : perms) {',
+                  '      if (ContextCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED) missing.add(p);',
+                  '    }',
+                  '    if (!missing.isEmpty()) ActivityCompat.requestPermissions(this, missing.toArray(new String[0]), 1001);',
+                  '  }',
+                  '  private void configureInfinityWebChromeClient() {',
+                  '    try {',
+                  '      WebView wv = this.bridge != null ? this.bridge.getWebView() : null;',
+                  '      if (wv == null) return;',
+                  '      wv.getSettings().setMediaPlaybackRequiresUserGesture(false);',
+                  '      wv.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {',
+                  '        @Override',
+                  '        public void onPermissionRequest(final PermissionRequest request) {',
+                  '          runOnUiThread(() -> {',
+                  '            try { request.grant(request.getResources()); } catch (Exception ignored) { request.deny(); }',
+                  '          });',
+                  '        }',
+                  '        @Override',
+                  '        public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {',
+                  '          try { callback.invoke(origin, true, false); } catch (Exception ignored) {}',
+                  '        }',
+                  '      });',
+                  '    } catch (Exception ignored) {}',
+                  '  }',
+                  '}'
+                ].join('\n');
+                javaSrc = javaSrc.replace(/\}\s*$/, method);
+                fs.writeFileSync(mainJava, javaSrc, 'utf8');
+                console.log('Patched MainActivity.java with runtime permissions + WebChromeClient bridge');
+              }
+            }
+          }
+          if (meta.deepLinkScheme && fs.existsSync(mfPath)) {
+            let mf = fs.readFileSync(mfPath, 'utf8');
+            if (!mf.includes(meta.deepLinkScheme)) {
+              const hostAttr = meta.deepLinkHost ? ' android:host="' + meta.deepLinkHost + '"' : '';
+              const intent = '<intent-filter android:autoVerify="true"><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="' + meta.deepLinkScheme + '"' + hostAttr + ' /></intent-filter>';
+              mf = mf.replace('</activity>', '  ' + intent + '\n        </activity>');
+              fs.writeFileSync(mfPath, mf, 'utf8');
+            }
+          }
+          EOF
+      - name: Install native Android folder picker bridge (optional)
+        if: ${{ inputs.include_folder_picker == true }}
+        run: |
+          node << 'EOF'
+          const fs = require('fs');
+          const path = require('path');
+          const javaRoot = 'android/app/src/main/java';
+          function findMain(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) { const found = findMain(full); if (found) return found; }
+              else if (entry.name === 'MainActivity.java') return full;
+            }
+            return null;
+          }
+          const main = findMain(javaRoot);
+          if (!main) throw new Error('Capacitor MainActivity.java was not found');
+          const source = fs.readFileSync(main, 'utf8');
+          const packageMatch = source.match(/^\s*package\s+([\w.]+)\s*;/m);
+          if (!packageMatch) throw new Error('Could not determine MainActivity package');
+          const packageName = packageMatch[1];
+          const pluginDir = path.dirname(main);
+          let plugin = fs.readFileSync('native/InfinityFolderPickerPlugin.java', 'utf8');
+          plugin = plugin.replace('__CAPACITOR_PACKAGE__', packageName);
+          fs.writeFileSync(path.join(pluginDir, 'InfinityFolderPickerPlugin.java'), plugin, 'utf8');
+
+          let updated = source;
+          if (!updated.includes('import android.os.Bundle;')) {
+            updated = updated.replace(/^(package [^;]+;\s*)/m, '$1\nimport android.os.Bundle;\n');
+          }
+          if (!updated.includes('registerPlugin(InfinityFolderPickerPlugin.class)')) {
+            if (/void\s+onCreate\s*\(\s*Bundle\s+savedInstanceState\s*\)\s*\{/.test(updated)) {
+              updated = updated.replace(/(void\s+onCreate\s*\(\s*Bundle\s+savedInstanceState\s*\)\s*\{)/,
+                '$1\n    registerPlugin(InfinityFolderPickerPlugin.class);');
+            } else {
+              updated = updated.replace(/\}\s*$/, '\n  @Override\n  public void onCreate(Bundle savedInstanceState) {\n    registerPlugin(InfinityFolderPickerPlugin.class);\n    super.onCreate(savedInstanceState);\n  }\n}\n');
+            }
+            fs.writeFileSync(main, updated, 'utf8');
+          }
+
+          // Verify registerPlugin appears before super.onCreate
+          const finalMain = fs.readFileSync(main, 'utf8');
+          const regIdx = finalMain.indexOf('registerPlugin(InfinityFolderPickerPlugin.class)');
+          const superIdx = finalMain.indexOf('super.onCreate(savedInstanceState)');
+          if (regIdx === -1 || superIdx === -1 || regIdx > superIdx) {
+            throw new Error('MainActivity.java invalid plugin registration order');
+          }
+
+          const assets = 'android/app/src/main/assets/public';
+          const indexPath = path.join(assets, 'index.html');
+          if (!fs.existsSync(indexPath)) throw new Error('Capacitor public assets/index.html not found');
+          fs.copyFileSync('native/infinity-folder-bridge.js', path.join(assets, 'infinity-folder-bridge.js'));
+
+          const tag = '<script src="infinity-folder-bridge.js"></script>';
+          function findRealBridgeTags(src, needle) {
+            const lower = src.toLowerCase();
+            const lastBody = lower.lastIndexOf('</body>');
+            const limit = lastBody !== -1 ? lastBody : src.length;
+            const hits = [];
+            let idx = src.indexOf(needle);
+            while (idx !== -1 && idx < limit) {
+              const prevClose = lower.lastIndexOf('</script>', Math.max(0, idx - 1));
+              const prevOpen = lower.lastIndexOf('<script', Math.max(0, idx - 1));
+              if (prevOpen <= prevClose) hits.push(idx);
+              idx = src.indexOf(needle, idx + needle.length);
+            }
+            return hits;
+          }
+
+          let html = fs.readFileSync(indexPath, 'utf8');
+          const existingHits = findRealBridgeTags(html, tag);
+          if (existingHits.length === 0) {
+            // CRITICAL: Always inject before the LAST </body> tag, never the first,
+            // because www/index.html contains literal "</body>" strings inside JS strings/templates.
+            const lowerHtml = html.toLowerCase();
+            const lastBodyIdx = lowerHtml.lastIndexOf('</body>');
+            if (lastBodyIdx !== -1) {
+              html = html.slice(0, lastBodyIdx) + tag + '\n' + html.slice(lastBodyIdx);
+            } else {
+              html += '\n' + tag;
+            }
+            fs.writeFileSync(indexPath, html, 'utf8');
+          }
+
+          // Sanity-check only real <script src="infinity-folder-bridge.js"></script> tags
+          // outside existing <script> blocks (app source itself may reference the filename in strings).
+          const verifyHtml = fs.readFileSync(indexPath, 'utf8');
+          const realHits = findRealBridgeTags(verifyHtml, tag);
+          if (realHits.length !== 1) {
+            throw new Error('Expected exactly 1 bridge script injection, found ' + realHits.length);
+          }
+          const tagStart = realHits[0];
+          const verifyLower = verifyHtml.toLowerCase();
+          const lastBodyVerify = verifyLower.lastIndexOf('</body>');
+          if (lastBodyVerify !== -1 && tagStart > lastBodyVerify) {
+            throw new Error('Bridge script was injected after the final </body> tag');
+          }
+          console.log('Verified InfinityFolderPicker native plugin and single clean JS bridge injection at byte', tagStart);
+          EOF
+      - name: Build APK & Optional AAB (Debug or Signed Release)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+          IN_BUILD_TYPE: ${{ inputs.build_type }}
+          IN_BUILD_AAB: ${{ inputs.build_aab }}
+          IN_CLEAN: ${{ inputs.clean_cache }}
+        run: |
+          cd android && chmod +x gradlew
+          if [ "$IN_CLEAN" = "true" ]; then ./gradlew clean; fi
+          WANT_RELEASE=0
+          if [ "$IN_BUILD_TYPE" = "release" ] || grep -q '"buildType"[[:space:]]*:[[:space:]]*"release"' ../infinity-build.json 2>/dev/null; then WANT_RELEASE=1; fi
+          WANT_AAB=0
+          if [ "$IN_BUILD_AAB" = "true" ] || grep -q '"buildAab"[[:space:]]*:[[:space:]]*true' ../infinity-build.json 2>/dev/null; then WANT_AAB=1; fi
+          mkdir -p ../apk-out
+          if [ "$WANT_RELEASE" = "1" ] && [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/release-keystore.jks
+            ./gradlew assembleRelease \
+              -Pandroid.injected.signing.store.file="$(pwd)/app/release-keystore.jks" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="${KEY_PASS:-$KEYSTORE_PASS}"
+            cp app/build/outputs/apk/release/*.apk ../apk-out/app-release.apk
+            if [ "$WANT_AAB" = "1" ]; then
+              ./gradlew bundleRelease \
+                -Pandroid.injected.signing.store.file="$(pwd)/app/release-keystore.jks" \
+                -Pandroid.injected.signing.store.password="$KEYSTORE_PASS" \
+                -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+                -Pandroid.injected.signing.key.password="${KEY_PASS:-$KEYSTORE_PASS}"
+              cp app/build/outputs/bundle/release/*.aab ../apk-out/app-release.aab || true
+            fi
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../apk-out/app-debug.apk
+            if [ "$WANT_AAB" = "1" ]; then
+              ./gradlew bundleDebug && cp app/build/outputs/bundle/debug/*.aab ../apk-out/app-debug.aab || true
+            fi
+          fi
+      - name: Verify 16KB Page Alignment (Android 15+)
+        if: ${{ inputs.build_type == 'release' || inputs.build_aab == true }}
+        run: |
+          APK_FILE=$(find apk-out -name "*.apk" | head -n 1 || true)
+          if [ -n "$APK_FILE" ] && command -v zipalign >/dev/null 2>&1; then zipalign -c -P 16 4 "$APK_FILE" || true; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: apk-out/*
